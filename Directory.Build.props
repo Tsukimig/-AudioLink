@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>1.4.3</Version>
+    <Version>1.5.0</Version>
     <Authors>AudioLink</Authors>
     <Copyright>Copyright © 2026 AudioLink contributors</Copyright>
   </PropertyGroup>

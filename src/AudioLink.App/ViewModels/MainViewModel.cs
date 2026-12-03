@@ -7,7 +7,7 @@ using AudioLink.Services;
 
 namespace AudioLink.ViewModels;
 
-public sealed class MainViewModel : ObservableObject
+public sealed partial class MainViewModel : ObservableObject
 {
     private readonly PhoneServer _phones = new();
     private readonly RoutingEngine _engine;
@@ -27,6 +27,7 @@ public sealed class MainViewModel : ObservableObject
     private LatencyProfile _profile;
     private bool _loading, _refreshing, _applying, _applyAgain, _closing, _requested, _initialized;
     private double _masterVolume;
+    private bool _linkSourceVolume;
     private string _status = "正在查找音频设备", _detail = "";
     private string _latency = "—", _elapsed = "00:00", _glitches = "0", _activeCount = "0";
     private bool _running;
@@ -53,6 +54,7 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand ConfirmHistoryCommand { get; }
     public RelayCommand CancelHistoryCommand { get; }
     public RelayCommand SelectHistoryCommand { get; }
+    public RelayCommand CalibrationCommand { get; }
 
     public MainViewModel(Dispatcher dispatcher) : this(dispatcher, new SettingsStore()) { }
     internal MainViewModel(Dispatcher dispatcher, SettingsStore store)
@@ -63,16 +65,18 @@ public sealed class MainViewModel : ObservableObject
         _settings = _store.Load();
         _sourceSyncEnabled = _settings.SourceSyncEnabled;
         _masterVolume = _settings.MasterVolume;
+        _linkSourceVolume = _settings.LinkSourceVolume;
         _profile = Profiles.First(x => x.Id == _settings.ProfileId);
         ToggleCommand = new(_ => Toggle(), () => _initialized && !_closing && (_requested || (SelectedSource?.IsAvailable == true && (SourceSyncEnabled || Outputs.Any(x => x.Selected && x.Available)))));
         RefreshCommand = new(_ => _ = RefreshDevicesAsync(), () => !_refreshing && !_closing);
         ProfileCommand = new(p => { if (p is LatencyProfile profile) Profile = profile; });
         HelpCommand = new(_ => HelpRequested?.Invoke());
         PhoneCommand = new(_ => PhoneRequested?.Invoke());
-        ClearHistoryCommand = new(_ => BeginHistorySelection(), () => !_closing && !_refreshing && !IsClearingHistory);
+        ClearHistoryCommand = new(_ => BeginHistorySelection(), () => !_closing && !_refreshing && !IsClearingHistory && !IsCalibrating);
         ConfirmHistoryCommand = new(_ => ConfirmHistoryDeletion(), () => !_closing && !_refreshing && IsClearingHistory && HistoryDevices.Any(x => x.IsSelected && CanForgetHistory(x.Device)));
         CancelHistoryCommand = new(_ => EndHistorySelection(), () => !_closing && IsClearingHistory);
         SelectHistoryCommand = new(_ => SelectHistory(), () => !_closing && !_refreshing && IsClearingHistory && HistoryDevices.Any(x => x.CanDelete));
+        CalibrationCommand = new(_ => RunOrCancelCalibration(), () => !_closing);
         _phones.Changed += () => _dispatcher.BeginInvoke(() => { if (!_closing) { RebuildOutputs(); if (_requested) ScheduleRoutes(); } });
         _meterTimer = Timer(33, UpdateMeters, DispatcherPriority.Background);
         _refreshDebounce = Timer(550, () => { _refreshDebounce!.Stop(); _ = RefreshDevicesAsync(); });
@@ -127,10 +131,44 @@ public sealed class MainViewModel : ObservableObject
         get => _masterVolume;
         set
         {
-            if (!Set(ref _masterVolume, Math.Clamp(value, 0, 100))) return;
-            foreach (OutputDeviceViewModel output in _known.Values) output.Controls.MasterVolume = (float)(_masterVolume / 100);
-            Raise(nameof(MasterVolumeText)); SettingsChanged(false);
+            double volume = Math.Clamp(double.IsFinite(value) ? value : 0, 0, 100);
+            if (_masterVolume == volume) return;
+            if (LinkSourceVolume && SourceOutput is { Available: true, UsesDeviceVolume: true } source && !source.TrySetVolume(volume))
+            {
+                Detail = "无法调整音源音量，请检查设备连接。";
+                Raise(nameof(MasterVolume));
+                return;
+            }
+            SetMasterVolume(volume);
         }
+    }
+    public bool CanLinkSourceVolume => LinkSourceVolume || SourceOutput is { Available: true, UsesDeviceVolume: true };
+    public bool LinkSourceVolume
+    {
+        get => _linkSourceVolume;
+        set
+        {
+            if (!Set(ref _linkSourceVolume, value)) return;
+            CancelCalibration();
+            if (value && SourceOutput is { Available: true, UsesDeviceVolume: true } source) SetMasterVolume(source.Volume);
+            UpdateMasterGains();
+            Raise(nameof(CanLinkSourceVolume));
+            SettingsChanged(false);
+        }
+    }
+    private void SetMasterVolume(double volume)
+    {
+        if (!Set(ref _masterVolume, volume, nameof(MasterVolume))) return;
+        CancelCalibration();
+        UpdateMasterGains();
+        Raise(nameof(MasterVolumeText));
+        SettingsChanged(false);
+    }
+    private void UpdateMasterGains()
+    {
+        OutputDeviceViewModel? linkedSource = LinkSourceVolume && SourceSyncEnabled && SourceOutput is { UsesDeviceVolume: true } source ? source : null;
+        foreach (OutputDeviceViewModel output in _known.Values)
+            output.Controls.MasterVolume = ReferenceEquals(output, linkedSource) ? 1 : (float)(MasterVolume / 100);
     }
     public string MasterVolumeText => $"{MasterVolume:0}%";
     public string Status { get => _status; private set => Set(ref _status, value); }
@@ -250,7 +288,9 @@ public sealed class MainViewModel : ObservableObject
             if (existing < 0) Outputs.Insert(i, wanted[i]);
             else if (existing != i) Outputs.Move(existing, i);
         }
-        Raise(nameof(HasOutputs)); Raise(nameof(DeviceCountText)); Raise(nameof(SourceOutput)); ToggleCommand.Notify(); NotifyHistoryCommands();
+        UpdateMasterGains();
+        Raise(nameof(HasOutputs)); Raise(nameof(DeviceCountText)); Raise(nameof(SourceOutput)); Raise(nameof(CanLinkSourceVolume)); ToggleCommand.Notify(); NotifyHistoryCommands();
+        if (_calibrationDevices is not null && !ActiveRouteDevices().SequenceEqual(_calibrationDevices)) CancelCalibration();
     }
     private bool CanForgetHistory(OutputDeviceViewModel device) =>
         _known.TryGetValue(device.Id, out OutputDeviceViewModel? known) && ReferenceEquals(known, device) &&
@@ -258,7 +298,7 @@ public sealed class MainViewModel : ObservableObject
         !_phones.Peers.Any(x => x.Id == device.Id && x.IsConnected);
     private void BeginHistorySelection()
     {
-        if (_closing || _refreshing || IsClearingHistory) return;
+        if (_closing || _refreshing || IsClearingHistory || IsCalibrating) return;
         HistoryMessage = "";
         HistoryDevices.Clear();
         IsClearingHistory = true;
@@ -349,11 +389,20 @@ public sealed class MainViewModel : ObservableObject
         if (_loading || _closing) return;
         _saveDebounce.Stop(); _saveDebounce.Start();
         Raise(nameof(DeviceCountText)); ToggleCommand.Notify();
-        if (routing && _requested) ScheduleRoutes();
+        if (routing)
+        {
+            CancelCalibration();
+            if (_requested) ScheduleRoutes();
+        }
     }
-    private void ScheduleRoutes() { _routeDebounce.Stop(); _routeDebounce.Start(); }
+    private void ScheduleRoutes()
+    {
+        if (_calibrationStop is { IsCancellationRequested: false }) return;
+        _routeDebounce.Stop(); _routeDebounce.Start();
+    }
     private void Toggle()
     {
+        CancelCalibration();
         _requested = !_requested;
         if (_requested) { _sessionTime.Restart(); _recoveryFailures = 0; }
         else _sessionTime.Stop();
@@ -363,7 +412,7 @@ public sealed class MainViewModel : ObservableObject
 
     private async Task ApplyRoutingAsync()
     {
-        if (_closing) return;
+        if (_closing || _calibrationStop is { IsCancellationRequested: false }) return;
         if (_applying) { _applyAgain = true; return; }
         _applying = true; Raise(nameof(Busy));
         try
@@ -376,9 +425,7 @@ public sealed class MainViewModel : ObservableObject
                     await _engine.StopAsync(); RestoreDefaultPlayback(); Running = false; SetIdleStatus();
                     continue;
                 }
-                var routeList = Outputs.Where(x => x.Selected && x.Available).Select(x => new RouteRequest(x.Id, x.Controls)).ToList();
-                if (SourceSyncEnabled && CanSynchronizeSource && SourceOutput is { } sourceOutput) routeList.Add(new(sourceOutput.Id, sourceOutput.Controls));
-                var routes = routeList.ToArray();
+                var routes = ActiveRouteDevices().Select(x => new RouteRequest(x.Id, x.Controls)).ToArray();
                 if (SelectedSource?.IsAvailable != true || routes.Length == 0 || (SourceSyncEnabled && SyncInput?.IsAvailable != true))
                 {
                     await _engine.StopAsync(); RestoreDefaultPlayback(); Running = false;
@@ -424,6 +471,7 @@ public sealed class MainViewModel : ObservableObject
     private void OnDeviceFault(string id, Exception ex)
     {
         if (_closing) return;
+        if (_calibrationDevices?.Any(x => x.Id == id) == true || CaptureDeviceId == id) CancelCalibration();
         if (_known.TryGetValue(id, out OutputDeviceViewModel? output)) output.SetError(Explain(ex));
         NotifyHistoryCommands();
         if (CaptureDeviceId == id && _requested) { Running = false; Status = "音源连接中断 · 将自动重试"; Detail = Explain(ex); }
@@ -477,6 +525,7 @@ public sealed class MainViewModel : ObservableObject
             _settings.SyncInputId = SyncInput?.Id;
             _settings.ProfileId = Profile.Id;
             _settings.MasterVolume = MasterVolume;
+            _settings.LinkSourceVolume = LinkSourceVolume;
             _settings.Devices = _known.Values.Select(x => x.ToPreference()).ToList();
             _store.Save(_settings);
             return true;
@@ -487,6 +536,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (_closing) return;
         _closing = true;
+        CancelCalibration();
         foreach (DispatcherTimer timer in new[] { _meterTimer, _refreshDebounce, _routeDebounce, _saveDebounce, _recoveryTimer }) timer.Stop();
         _monitor?.Dispose();
         Save();

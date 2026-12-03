@@ -13,6 +13,8 @@ var tests = new (string Name, Action Test)[]
     ("Slow endpoint clock converges without buffer growth", () => Drift(-900)),
     ("Independent volume, mute and silence recovery", Controls),
     ("Source sync delay shifts audio without shifting another route", SourceDelay),
+    ("Calibration aligns rendered probes from two output sample rates", CalibrationProbe),
+    ("Calibration rejects noise, ambiguous echoes and excessive offsets", CalibrationRejections),
     ("Eight outputs share one timeline with independent rates and gain", FanOut),
     ("Concurrent producer and consumers preserve complete frames", ConcurrentTimeline),
     ("Latency budget follows the source period and preserves sinc lookahead", Budget),
@@ -32,6 +34,66 @@ return failures == 0 ? 0 : 1;
 
 static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
 static void Near(double actual, double expected, double tolerance, string label) => Check(Math.Abs(actual - expected) <= tolerance, $"{label}: got {actual}, expected {expected} ± {tolerance}");
+
+static void CalibrationProbe()
+{
+    const int sourceRate = 48000;
+    const int probeRate = CalibrationSignal.SampleRate;
+    const int startMs = 500;
+    const int baseLatencyMs = 75;
+    var timeline = new AudioTimelineBuffer(sourceRate, 1);
+    var random = new Random(67);
+
+    double Observe(int outputRate, int reportedMs, int additionalMs, int previousDelayMs)
+    {
+        var controls = new RouteControls { DelayMilliseconds = previousDelayMs, Calibration = new(startMs * 10_000d, sourceRate) };
+        int frames = outputRate / 100;
+        var renderer = new AdaptiveRenderer(timeline, outputRate, 1, frames, controls);
+        var block = new float[frames];
+        var capture = new float[1500 * probeRate / 1000];
+        for (int ms = 0; ms < 1000; ms += 10)
+        {
+            renderer.Render(block, ms * 10_000d, 0, reportedMs, baseLatencyMs);
+            int micStart = (ms + reportedMs + additionalMs) * probeRate / 1000;
+            for (int i = 0; i < probeRate / 100; i++)
+            {
+                float noise = (float)(random.NextDouble() - 0.5) * 0.025f;
+                capture[micStart + i] = block[i * outputRate / probeRate] * 0.32f + noise;
+            }
+        }
+        double arrival = CalibrationSignal.FindArrival(capture, 540 * probeRate / 1000, 900 * probeRate / 1000, CancellationToken.None)
+            ?? throw new InvalidOperationException("Probe not detected through the renderer.");
+        Check(controls.DelayMilliseconds == previousDelayMs, "Measuring overwrote the saved delay.");
+        return arrival;
+    }
+
+    double wired = Observe(48000, 14, 7, 200);
+    double wireless = Observe(96000, 24, 147, 335);
+    Near(wired, startMs + baseLatencyMs + 7, 0.5, "Wired arrival");
+    Near(wireless, startMs + baseLatencyMs + 147, 0.5, "Wireless arrival");
+    Check(CalibrationSignal.Compensation([wired, wireless], 500).SequenceEqual(new[] { 140, 0 }), "Compensation did not align the faster output.");
+}
+
+static void CalibrationRejections()
+{
+    const int rate = CalibrationSignal.SampleRate;
+    var random = new Random(814);
+    var capture = Enumerable.Range(0, rate).Select(_ => (float)(random.NextDouble() - 0.5) * 0.1f).ToArray();
+    Check(CalibrationSignal.FindArrival(capture, 0, rate / 2, CancellationToken.None) is null, "Noise was accepted as a probe.");
+
+    var pulse = new CalibrationSignal(0, rate);
+    Array.Clear(capture);
+    for (int i = 0; i < rate / 10; i++)
+    {
+        capture[rate / 5 + i] = pulse.Sample(i);
+        capture[rate / 3 + i] = pulse.Sample(i);
+    }
+    Check(CalibrationSignal.FindArrival(capture, 0, rate / 2, CancellationToken.None) is null, "Two equally strong arrivals were treated as one reliable probe.");
+    bool rejected = false;
+    try { CalibrationSignal.Compensation([0, 620], 500); }
+    catch (InvalidOperationException) { rejected = true; }
+    Check(rejected, "An unachievable compensation was silently clipped.");
+}
 
 static void TimelineWrap()
 {

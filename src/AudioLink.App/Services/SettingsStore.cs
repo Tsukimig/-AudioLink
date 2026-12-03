@@ -21,6 +21,7 @@ public sealed class UserSettings
     public string? SyncInputId { get; set; }
     public string ProfileId { get; set; } = "balanced";
     public double MasterVolume { get; set; } = 100;
+    public bool LinkSourceVolume { get; set; }
     public List<DevicePreference> Devices { get; set; } = [];
 }
 public sealed class SettingsStore

@@ -22,6 +22,7 @@ public sealed class AdaptiveRenderer
     private int _lastDelay = -1;
     private int _fadeRemaining;
     private bool _primed, _starving;
+    private CalibrationSignal? _previousCalibration;
     private long _underruns, _resyncs;
     private readonly object _statisticsGate = new();
     private RenderStatistics _statistics;
@@ -51,9 +52,11 @@ public sealed class AdaptiveRenderer
         TimelineSnapshot snapshot = _timeline.Snapshot();
         double elapsed = Math.Clamp((now100ns - snapshot.EndTime100ns) / 10_000_000, -0.02, 0.1);
         double sourceNow = snapshot.WriteFrame + elapsed * _timeline.SampleRate;
-        int delay = Controls.DelayMilliseconds;
+        CalibrationSignal? calibration = Controls.Calibration;
+        if (calibration is not null) sourceNow = calibration.FrameAt(now100ns);
+        int delay = calibration is null ? Controls.DelayMilliseconds : 0;
         double desired = sourceNow + (paddingFrames / (double)_outputRate + (driverLatencyMs - commonLatencyMs - delay) / 1000) * _timeline.SampleRate;
-        bool reset = _epoch != snapshot.Epoch || _lastDelay != delay;
+        bool reset = _epoch != snapshot.Epoch || _lastDelay != delay || !ReferenceEquals(_previousCalibration, calibration);
 
         if (reset || !_primed || Math.Abs(desired - _cursor) > _timeline.SampleRate * 0.1)
         {
@@ -64,6 +67,7 @@ public sealed class AdaptiveRenderer
             _fadeRemaining = Math.Max(1, _outputRate / 200);
             _epoch = snapshot.Epoch;
             _lastDelay = delay;
+            _previousCalibration = calibration;
             _primed = false;
         }
 
@@ -79,7 +83,7 @@ public sealed class AdaptiveRenderer
         long endFrame = (long)Math.Floor(_cursor + (frames - 1) * _ratio) + SincKernel.Half + 1;
         int sampleCount = checked((int)(endFrame - firstFrame) * _timeline.Channels);
         if (sampleCount > _window.Length) throw new ArgumentException("Render request exceeds configured maximum buffer size.", nameof(output));
-        if (firstFrame < 0 || !_timeline.CopyFrames(firstFrame, _window.AsSpan(0, sampleCount), snapshot.Epoch))
+        if (calibration is null && (firstFrame < 0 || !_timeline.CopyFrames(firstFrame, _window.AsSpan(0, sampleCount), snapshot.Epoch)))
         {
             if (_primed && !_starving) _underruns++;
             _starving = true;
@@ -99,10 +103,20 @@ public sealed class AdaptiveRenderer
         int fadeFrames = Math.Max(1, _outputRate / 200);
         for (int frame = 0; frame < frames; frame++)
         {
-            double position = _cursor - firstFrame;
-            for (int channel = 0; channel < _timeline.Channels; channel++)
-                sourceFrame[channel] = _kernel.Sample(_window.AsSpan(0, sampleCount), _timeline.Channels, channel, position);
-            _matrix.Mix(sourceFrame, mixedFrame);
+            if (calibration is null)
+            {
+                double position = _cursor - firstFrame;
+                for (int channel = 0; channel < _timeline.Channels; channel++)
+                    sourceFrame[channel] = _kernel.Sample(_window.AsSpan(0, sampleCount), _timeline.Channels, channel, position);
+                _matrix.Mix(sourceFrame, mixedFrame);
+            }
+            else
+            {
+                sourceFrame.Clear();
+                sourceFrame[0] = calibration.Sample(_cursor);
+                if (_timeline.Channels > 1) sourceFrame[1] = sourceFrame[0];
+                _matrix.Mix(sourceFrame, mixedFrame);
+            }
             _gain += (targetGain - _gain) * gainCoefficient;
             float fade = _fadeRemaining > 0 ? 1 - (float)_fadeRemaining-- / fadeFrames : 1;
             for (int channel = 0; channel < _outputChannels; channel++)
@@ -115,7 +129,7 @@ public sealed class AdaptiveRenderer
             _cursor += _ratio;
         }
         output[^_outputChannels..].CopyTo(_lastFrame);
-        SetStatistics(snapshot.WriteFrame, peak, true);
+        SetStatistics(calibration is null ? snapshot.WriteFrame : (long)sourceNow, peak, true);
     }
 
     private void FadeToSilence(Span<float> output, int frames)
