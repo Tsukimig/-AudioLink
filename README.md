@@ -4,18 +4,18 @@ Windows 多音频设备共享程序。捕获一个播放设备的系统声音，
 
 ## 下载
 
-前往 **[Releases](https://github.com/Tsukimig/AudioLink/releases/latest)** 下载可运行版本。
+前往 **[Releases](https://github.com/Tsukimig/-AudioLink/releases/latest)** 下载可运行版本。
 
 | 文件 | 用途 |
 | --- | --- |
-| `AudioLink-Windows-x64-1.5.0.zip` | Windows x64 便携版，包含 .NET 桌面运行环境 |
+| `AudioLink-Windows-x64-<版本号>.zip` | Windows x64 便携版，包含 .NET 桌面运行环境 |
 | `AudioLink-Android-1.4.0.apk` | Android 8.0 及以上的配套接收端 |
 | `SHA256SUMS.txt` | 下载文件的 SHA-256 校验值 |
 | `release-manifest.json` | 版本号及对应源码提交 |
 
 Windows 发布包完整解压后运行 `AudioLink.exe`，保留同目录依赖。APK 也包含在 Windows 包的 `Android` 文件夹。GitHub 的 **Source code** 是源码归档，不能直接运行。
 
-电脑端源码版本 **1.5.0**，手机端版本 **1.4.0**。版本号分别管理，发布情况以 Releases 为准。
+此分支对应电脑端 **1.5.0**，配套安卓接收端 **1.4.0**。可下载的正式版本见 Releases。
 
 ## 功能
 
