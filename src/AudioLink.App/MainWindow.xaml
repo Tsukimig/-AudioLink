@@ -6,14 +6,14 @@
       <Setter Property="Background" Value="{StaticResource Surface}"/><Setter Property="BorderBrush" Value="{StaticResource Stroke}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="8"/>
       <Style.Triggers><DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"/><Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/></DataTrigger></Style.Triggers>
     </Style>
-    <Style x:Key="HistoryCheckBox" TargetType="CheckBox">
+    <Style x:Key="LabeledCheckBox" TargetType="CheckBox">
       <Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="VerticalContentAlignment" Value="Center"/>
       <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{StaticResource Secondary}"/></Trigger><DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/></DataTrigger><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/><Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="False"/></MultiDataTrigger.Conditions><Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"/></MultiDataTrigger></Style.Triggers>
     </Style>
   </Window.Resources>
   <ScrollViewer x:Name="WindowScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" SizeChanged="WindowScroller_SizeChanged">
   <Grid x:Name="RootLayout" Margin="28,21,28,22" MinWidth="920" MinHeight="620">
-    <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition Height="20"/><RowDefinition Height="*"/><RowDefinition Height="100"/></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition Height="20"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <Grid>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
         <Border Width="39" Height="39" CornerRadius="11" Background="{StaticResource Accent}" Margin="0,0,12,0">
@@ -84,6 +84,9 @@
           <TextBlock FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,12"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="共享到"/><Style.Triggers><DataTrigger Binding="{Binding IsClearingHistory}" Value="True"><Setter Property="Text" Value="清除历史"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
           <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,0,12">
             <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding IsClearingHistory}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+            <Button Content="{Binding CalibrationButtonText}" Command="{Binding CalibrationCommand}" Padding="11,6" Margin="0,0,8,0"
+                    ToolTip="开始共享后，使用默认麦克风听取各设备的测试音。校准期间请暂停音乐。"
+                    AutomationProperties.HelpText="通过默认麦克风测量各设备的实际出声时间，校准期间播放短测试音。"/>
             <Button x:Name="ClearHistoryButton" Content="清除历史" Style="{StaticResource LinkButton}" Command="{Binding ClearHistoryCommand}" ToolTip="选择已断开的设备，再确认删除历史记录。"/>
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,0,12" Visibility="{Binding IsClearingHistory, Converter={StaticResource BoolVisibility}}">
@@ -153,7 +156,7 @@
             <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Focusable" Value="False"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,6,10"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter/></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate><DataTemplate>
               <Border Style="{StaticResource HistoryCard}" Padding="15,13">
-                <CheckBox Style="{StaticResource HistoryCheckBox}" IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanDelete}" HorizontalContentAlignment="Stretch" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding Status}" AutomationProperties.Name="{Binding Name, StringFormat='选择删除历史设备：{0}'}">
+                <CheckBox Style="{StaticResource LabeledCheckBox}" IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanDelete}" HorizontalContentAlignment="Stretch" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding Status}" AutomationProperties.Name="{Binding Name, StringFormat='选择删除历史设备：{0}'}">
                   <StackPanel Margin="9,0,0,0"><TextBlock Text="{Binding Name}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=CheckBox}}" FontSize="13" TextWrapping="Wrap"/><TextBlock Text="{Binding Status}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=CheckBox}}" FontSize="11" Opacity="0.75" Margin="0,5,0,0"/></StackPanel>
                 </CheckBox>
               </Border>
@@ -161,7 +164,15 @@
           </ListBox>
           <TextBlock Text="暂无历史设备" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding HasHistoryDevices}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
         </Grid>
-        <TextBlock Grid.Row="3" Text="{Binding HistoryMessage}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding HistoryMessage}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+        <StackPanel Grid.Row="3">
+          <TextBlock Text="{Binding CalibrationStatus}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite">
+            <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+              <DataTrigger Binding="{Binding CalibrationStatus}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+              <DataTrigger Binding="{Binding IsClearingHistory}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+            </Style.Triggers></Style></TextBlock.Style>
+          </TextBlock>
+          <TextBlock Text="{Binding HistoryMessage}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding HistoryMessage}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+        </StackPanel>
       </Grid>
     </Grid>
     <Border Grid.Row="3" Background="#1B291E" BorderBrush="#3B5039" BorderThickness="1" CornerRadius="13" Padding="19,14" Margin="0,18,0,0">
@@ -173,9 +184,12 @@
             <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Detail}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
           </TextBlock>
         </StackPanel>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" ToolTip="只调整 AudioLink 共享的声音。各设备的 Windows 音量可通过对应设备滑块调整。">
-          <Grid Margin="0,0,0,4"><TextBlock Text="共享总音量" Foreground="{StaticResource Secondary}" FontSize="10"/><TextBlock Text="{Binding MasterVolumeText}" Foreground="#C9D9C2" FontFamily="Consolas" FontSize="10" HorizontalAlignment="Right"/></Grid>
-          <Slider Value="{Binding MasterVolume}" Minimum="0" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="共享总音量"/>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <Grid Margin="0,0,0,4"><TextBlock Text="总音量" Foreground="{StaticResource Secondary}" FontSize="12"/><TextBlock Text="{Binding MasterVolumeText}" Foreground="#C9D9C2" FontFamily="Consolas" FontSize="11" HorizontalAlignment="Right"/></Grid>
+          <Slider Value="{Binding MasterVolume}" Minimum="0" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="总音量"
+                  ToolTip="调整共享音量。开启「联动音源」时，同时调整系统音源音量。"/>
+          <CheckBox Content="联动音源" Style="{StaticResource LabeledCheckBox}" IsChecked="{Binding LinkSourceVolume}" IsEnabled="{Binding CanLinkSourceVolume}"
+                    Margin="0,5,0,0" ToolTipService.ShowOnDisabled="True" ToolTip="总音量同时调整系统音源与共享输出。开启时以当前音源音量为起点。"/>
         </StackPanel>
         <Button Grid.Column="3" Command="{Binding ToggleCommand}" Height="44" Padding="13,8" ToolTip="开始或停止共享（Ctrl + Space）">
           <Button.Style><Style TargetType="Button" BasedOn="{StaticResource QuietButton}"><Setter Property="Background" Value="{StaticResource Accent}"/><Setter Property="Foreground" Value="#20351B"/><Setter Property="BorderBrush" Value="{StaticResource Accent}"/><Style.Triggers><DataTrigger Binding="{Binding Requested}" Value="True"><Setter Property="Background" Value="#2B4228"/><Setter Property="Foreground" Value="{StaticResource Accent}"/><Setter Property="BorderBrush" Value="#769764"/></DataTrigger></Style.Triggers></Style></Button.Style>

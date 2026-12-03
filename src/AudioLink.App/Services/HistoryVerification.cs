@@ -64,6 +64,15 @@ internal static class HistoryVerification
             // recovery, device monitor, playback workers, or window is started.
             await Refresh(model);
             OutputDeviceViewModel old = model.Outputs.Single(x => x.Id == native);
+            Check(!model.LinkSourceVolume && !model.CanLinkSourceVolume, "An unavailable legacy source enabled volume linking.");
+            model.CalibrationCommand.Execute(null);
+            Check(!model.IsCalibrating && model.CalibrationStatus.Contains("开始共享", StringComparison.Ordinal) && old.DelayMs == 75,
+                "Idle initialization started capture or changed the stored delay.");
+            model.LinkSourceVolume = true;
+            model.MasterVolume = 44;
+            Check(model.SourceOutput?.Volume == 37 && Math.Abs(old.Controls.MasterVolume - 0.44f) < 0.001,
+                "Shared volume could not be changed independently while the source was absent.");
+            checks.Add("Idle calibration preserves saved delay; volume linking permits shared volume changes with the source disconnected.");
             model.ClearHistoryCommand.Execute(null);
             Check(model.HistoryDevices.Any(x => x.Id == hidden && x.CanDelete), "Hidden unselected history was not listed.");
             model.HistoryDevices.Single(x => x.Id == hidden).IsSelected = true;
@@ -131,6 +140,7 @@ internal static class HistoryVerification
             await model.ShutdownAsync();model = null;
             model = new(Dispatcher.CurrentDispatcher, store);
             await Refresh(model);
+            Check(model.LinkSourceVolume && model.MasterVolume == 44, "Linked volume preferences did not survive reopening.");
             Check(model.Outputs.All(x => x.Id != native && x.Id != phone && x.Id != hidden), "Deleted records reappeared after reloading saved settings.");
             checks.Add("Deleted history stays absent across refresh and a new view-model instance loading the same settings file.");
             checks.Add("No window, audio playback, system volume write, default-device change or user settings write was performed.");

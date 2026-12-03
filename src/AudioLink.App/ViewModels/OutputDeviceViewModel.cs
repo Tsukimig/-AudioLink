@@ -51,16 +51,23 @@ public sealed class OutputDeviceViewModel : ObservableObject, IDisposable
     public double Volume
     {
         get => _volume;
-        set
+        set => TrySetVolume(value);
+    }
+    internal bool TrySetVolume(double value)
+    {
+        double volume = Math.Clamp(double.IsFinite(value) ? value : 0, 0, 100);
+        if (Math.Abs(volume - _volume) < 0.00001) return true;
+        try
         {
-            double volume = Math.Clamp(double.IsFinite(value) ? value : 0, 0, 100);
-            if (Math.Abs(volume - _volume) < 0.00001) return;
-            try
-            {
-                _endpointVolume?.SetVolume((float)(volume / 100));
-                if (Set(ref _volume, volume)) { UpdateRouteGain(); Raise(nameof(VolumeText)); _changed(false); }
-            }
-            catch (COMException ex) { AppLog.Write($"调整设备音量：{Name}", ex); Raise(nameof(Volume)); }
+            _endpointVolume?.SetVolume((float)(volume / 100));
+            if (Set(ref _volume, volume, nameof(Volume))) { UpdateRouteGain(); Raise(nameof(VolumeText)); _changed(false); }
+            return true;
+        }
+        catch (COMException ex)
+        {
+            AppLog.Write($"调整设备音量：{Name}", ex);
+            Raise(nameof(Volume));
+            return false;
         }
     }
     public string VolumeText => $"{Volume:0}%";
@@ -82,7 +89,7 @@ public sealed class OutputDeviceViewModel : ObservableObject, IDisposable
     public int DelayMs
     {
         get => _delay;
-        set { if (Set(ref _delay, Math.Clamp(value, 0, 500))) { Controls.DelayMilliseconds = _delay; _changed(false); } }
+        set { if (Set(ref _delay, Math.Clamp(value, 0, RouteControls.MaximumDelayMilliseconds))) { Controls.DelayMilliseconds = _delay; _changed(false); } }
     }
     public double Level { get => _level; private set => Set(ref _level, value); }
     public string State { get => _state; private set => Set(ref _state, value); }

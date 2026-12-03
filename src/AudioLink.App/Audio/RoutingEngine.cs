@@ -12,7 +12,7 @@ public sealed record RouteRequest(string DeviceId, RouteControls Controls);
 public sealed record EndpointStatistics(string DeviceId, NativeFormat Format, double OutputBufferMs, double DriverLatencyMs, int PaddingFrames, long RenderedFrames, long DriverUnderruns, RenderStatistics Audio, double PeriodMs, string Backend, double OutputQueueMs);
 public sealed record EngineStatistics(bool Running, float SourcePeak, long CapturedFrames, long CaptureDiscontinuities, double TargetLatencyMs, IReadOnlyList<EndpointStatistics> Outputs, double CapturePeriodMs, double CaptureDeliveryLagMs);
 
-public sealed class RoutingEngine : IAsyncDisposable
+public sealed partial class RoutingEngine : IAsyncDisposable
 {
     private sealed record OutputRegistration(AudioWorker Worker, CancellationTokenSource Stop);
     private readonly PhoneServer? _phones;
