@@ -2,16 +2,9 @@
 
 Windows 多音频设备共享程序。捕获一个播放设备的系统声音，同时发送到多个耳机、音箱、USB / HDMI 输出或已配对的安卓手机。
 
-## 1.5.0 功能预览
-
-- **联动音源**。勾选总音量旁的「联动音源」，用一个滑块同时调节系统音源和共享声音。蓝牙音箱直放、电脑扬声器共享时也可使用。 [功能建议 #1](https://github.com/Tsukimig/-AudioLink/issues/1)
-- **初始化同步**。开始共享至少两个发声设备，暂停音乐，把 Windows 默认麦克风放在听音位置，再点击「初始化同步」。程序依次播放测试音，为较快的设备自动保存 0–500 ms 补偿。若要校准原音源，请先开启「音源同步」并选择虚拟中转设备。
-
-1.5.0 的改动见 [PR #2](https://github.com/Tsukimig/-AudioLink/pull/2)。正式下载版本以 [Releases](https://github.com/Tsukimig/-AudioLink/releases/latest) 为准。
-
 ## 下载
 
-前往 **[Releases](https://github.com/Tsukimig/-AudioLink/releases/latest)** 下载可运行版本。
+前往 **[Releases](https://github.com/Tsukimig/AudioLink/releases/latest)** 下载可运行版本。
 
 | 文件 | 用途 |
 | --- | --- |
@@ -22,7 +15,7 @@ Windows 多音频设备共享程序。捕获一个播放设备的系统声音，
 
 Windows 发布包完整解压后运行 `AudioLink.exe`，保留同目录依赖。APK 也包含在 Windows 包的 `Android` 文件夹。GitHub 的 **Source code** 是源码归档，不能直接运行。
 
-电脑端最新正式版为 **1.4.3**，配套安卓接收端为 **1.4.0**。
+电脑端当前版本 **1.4.3**，手机端当前版本 **1.4.0**。版本号分别管理，现有手机端无需随此次电脑更新重新安装。
 
 ## 功能
 
@@ -77,6 +70,13 @@ Windows 发布包完整解压后运行 `AudioLink.exe`，保留同目录依赖�
 源码结构：`src/AudioLink.App` 为 WPF / WASAPI 桌面端，`src/AudioLink.Core` 为音频处理，`src/AudioLink.Network` 为手机协议，`android/app` 为接收端。
 
 发布维护方法见 [版本发布](docs/RELEASING.md)。
+
+## 1.5.0 开发进度
+
+- **联动音源**。勾选总音量旁的「联动音源」，用一个滑块同时调节系统音源和共享声音。蓝牙音箱直放、电脑扬声器共享时也可使用。 [功能建议 #1](https://github.com/Tsukimig/-AudioLink/issues/1)
+- **初始化同步**。开始共享至少两个发声设备，暂停音乐，把 Windows 默认麦克风放在听音位置，再点击「初始化同步」。程序依次播放测试音，为较快的设备自动保存 0–500 ms 补偿。若要校准原音源，请先开启「音源同步」并选择虚拟中转设备。
+
+1.5.0 的改动见 [PR #2](https://github.com/Tsukimig/-AudioLink/pull/2)。正式下载版本以 [Releases](https://github.com/Tsukimig/-AudioLink/releases/latest) 为准。
 
 ## 开源许可
 
